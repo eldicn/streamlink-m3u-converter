@@ -3,25 +3,26 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>StreamSync · 直播订阅生成器</title>
+<title>streamlink-m3u-converter</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 :root {
-  --bg:        #0a0a0f;
-  --surface:   #111118;
-  --border:    #1e1e2e;
-  --accent:    #7c6aff;
-  --accent2:   #ff6a6a;
-  --green:     #4ade80;
-  --muted:     #3a3a50;
-  --text:      #e8e8f0;
-  --text-dim:  #6b6b88;
-  --radius:    12px;
-  --mono:      'DM Mono', monospace;
-  --sans:      'Syne', sans-serif;
+  --bg:       #0a0a0f;
+  --surface:  #111118;
+  --surface2: #16161f;
+  --border:   #1e1e2e;
+  --accent:   #7c6aff;
+  --accent2:  #ff6a6a;
+  --green:    #4ade80;
+  --muted:    #3a3a50;
+  --text:     #e8e8f0;
+  --text-dim: #6b6b88;
+  --radius:   12px;
+  --mono:     'DM Mono', monospace;
+  --sans:     'Syne', sans-serif;
 }
 
 html { font-size: 16px; }
@@ -33,102 +34,90 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 2rem 1rem 4rem;
+  padding: 1.5rem 1rem 4rem;
 }
-
-/* noise overlay */
 body::before {
   content: '';
   position: fixed; inset: 0;
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
   pointer-events: none; z-index: 0;
 }
-
-.wrap { width: 100%; max-width: 780px; position: relative; z-index: 1; }
+.wrap { width: 100%; max-width: 800px; position: relative; z-index: 1; }
 
 /* ── Header ── */
 header {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 2rem 0 2.5rem;
+  padding: 1.25rem 0 1.5rem;
   border-bottom: 1px solid var(--border);
-  margin-bottom: 2rem;
+  margin-bottom: 1.5rem;
 }
-.logo { display: flex; align-items: center; gap: 0.75rem; }
-.logo-icon {
-  width: 36px; height: 36px;
-  background: var(--accent);
-  border-radius: 8px;
-  display: grid; place-items: center;
-  font-size: 18px;
-}
-.logo h1 { font-size: 1.25rem; font-weight: 800; letter-spacing: -0.02em; }
+.logo { display: flex; align-items: center; gap: 0.65rem; }
+.logo-icon { width: 32px; height: 32px; background: var(--accent); border-radius: 7px; display: grid; place-items: center; font-size: 16px; }
+.logo h1 { font-size: 1.1rem; font-weight: 800; letter-spacing: -0.02em; }
 .logo span { color: var(--accent); }
-.badge {
-  font-family: var(--mono); font-size: 0.7rem;
-  background: var(--border); color: var(--text-dim);
-  padding: 0.25rem 0.6rem; border-radius: 99px;
-}
+.badge { font-family: var(--mono); font-size: 0.65rem; background: var(--border); color: var(--text-dim); padding: 0.22rem 0.55rem; border-radius: 99px; }
 
-/* ── Stat cards ── */
-.stats {
-  display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem;
-  margin-bottom: 2rem;
-}
-.stat-card {
+/* ── Stats ── */
+.stats { display: grid; grid-template-columns: repeat(3,1fr); gap: 0.75rem; margin-bottom: 1.5rem; }
+.stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem 1.1rem; }
+.stat-label { font-family: var(--mono); font-size: 0.62rem; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 0.4rem; }
+.stat-value { font-size: 1.8rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
+.stat-value.green  { color: var(--green); }
+.stat-value.red    { color: var(--accent2); }
+.stat-value.purple { color: var(--accent); }
+.stat-sub { font-family: var(--mono); font-size: 0.65rem; color: var(--text-dim); margin-top: 0.3rem; }
+
+/* ── Tabs ── */
+.tabs-nav {
+  display: flex;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 1.25rem;
-  transition: border-color 0.2s;
+  border-bottom: none;
+  border-radius: var(--radius) var(--radius) 0 0;
+  padding: 0.4rem 0.4rem 0;
 }
-.stat-card:hover { border-color: var(--muted); }
-.stat-label { font-family: var(--mono); font-size: 0.65rem; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 0.5rem; }
-.stat-value { font-size: 2rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
-.stat-value.green { color: var(--green); }
-.stat-value.red   { color: var(--accent2); }
-.stat-value.purple{ color: var(--accent); }
-.stat-sub { font-family: var(--mono); font-size: 0.7rem; color: var(--text-dim); margin-top: 0.35rem; }
-
-/* ── Generate panel ── */
-.panel {
+.tab-btn {
+  padding: 0.52rem 1.1rem;
+  background: transparent; border: none;
+  color: var(--text-dim);
+  font-family: var(--sans); font-size: 0.76rem; font-weight: 700;
+  letter-spacing: 0.04em; cursor: pointer;
+  border-radius: 6px 6px 0 0;
+  transition: color 0.15s, background 0.15s;
+}
+.tab-btn:hover { color: var(--text); background: rgba(255,255,255,0.03); }
+.tab-btn.active {
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-bottom: 1px solid var(--bg);
+  margin-bottom: -1px;
+}
+.tabs-body {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: 0 var(--radius) var(--radius) var(--radius);
   padding: 1.5rem;
   margin-bottom: 1.5rem;
 }
-.panel-header {
-  display: flex; align-items: center; justify-content: space-between;
-  margin-bottom: 1.25rem;
-}
-.panel-title { font-size: 0.8rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-dim); }
+.tab-pane { display: none; }
+.tab-pane.active { display: block; }
 
-/* progress bar */
+/* ── Generate tab ── */
+.gen-info { font-family: var(--mono); font-size: 0.68rem; color: var(--text-dim); display: flex; align-items: center; gap: 0.45rem; margin-bottom: 1rem; }
+.gen-info .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); flex-shrink: 0; }
+
 .progress-wrap { margin-bottom: 1rem; }
-.progress-meta {
-  display: flex; justify-content: space-between;
-  font-family: var(--mono); font-size: 0.72rem; color: var(--text-dim);
-  margin-bottom: 0.5rem;
-}
-.progress-track {
-  height: 6px; background: var(--border); border-radius: 99px; overflow: hidden;
-}
-.progress-fill {
-  height: 100%; width: 0%;
-  background: linear-gradient(90deg, var(--accent), #b06aff);
-  border-radius: 99px;
-  transition: width 0.4s ease;
-}
+.progress-meta { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 0.7rem; color: var(--text-dim); margin-bottom: 0.45rem; }
+.progress-track { height: 5px; background: var(--border); border-radius: 99px; overflow: hidden; }
+.progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), #b06aff); border-radius: 99px; transition: width 0.4s ease; }
 .progress-fill.done { background: linear-gradient(90deg, var(--green), #22d3ee); }
 
-/* generate button */
 .btn-generate {
-  width: 100%; padding: 0.9rem;
-  background: var(--accent);
-  color: #fff; border: none;
+  width: 100%; padding: 0.85rem;
+  background: var(--accent); color: #fff; border: none;
   border-radius: 8px; cursor: pointer;
-  font-family: var(--sans); font-size: 0.9rem; font-weight: 700;
-  letter-spacing: 0.04em;
+  font-family: var(--sans); font-size: 0.88rem; font-weight: 700; letter-spacing: 0.04em;
   transition: opacity 0.15s, transform 0.1s;
   display: flex; align-items: center; justify-content: center; gap: 0.5rem;
 }
@@ -136,152 +125,135 @@ header {
 .btn-generate:active:not(:disabled) { transform: translateY(0); }
 .btn-generate:disabled { opacity: 0.4; cursor: not-allowed; }
 
-/* subscription url */
-.sub-url-row {
-  display: flex; gap: 0.5rem; margin-top: 1rem;
-}
-.sub-url-input {
-  flex: 1;
-  background: var(--bg); border: 1px solid var(--border);
-  color: var(--text-dim); font-family: var(--mono); font-size: 0.75rem;
-  padding: 0.6rem 0.75rem; border-radius: 6px;
-  outline: none; cursor: text;
-}
-.btn-copy {
-  padding: 0.6rem 1rem;
-  background: var(--border); color: var(--text); border: none;
-  border-radius: 6px; cursor: pointer;
-  font-family: var(--mono); font-size: 0.72rem; font-weight: 500;
-  transition: background 0.15s;
-  white-space: nowrap;
-}
+.sub-url-row { display: flex; gap: 0.5rem; margin-top: 1rem; }
+.sub-url-input { flex: 1; background: var(--bg); border: 1px solid var(--border); color: var(--text-dim); font-family: var(--mono); font-size: 0.73rem; padding: 0.55rem 0.7rem; border-radius: 6px; outline: none; }
+.btn-copy { padding: 0.55rem 0.9rem; background: var(--border); color: var(--text); border: none; border-radius: 6px; cursor: pointer; font-family: var(--mono); font-size: 0.7rem; font-weight: 500; transition: background 0.15s; white-space: nowrap; }
 .btn-copy:hover { background: var(--muted); }
 .btn-copy.copied { background: var(--green); color: #000; }
 
-/* ── Channel log ── */
-.channel-log {
-  display: flex; flex-direction: column; gap: 0.5rem;
-  max-height: 360px; overflow-y: auto;
-  padding-right: 4px;
-}
-.channel-log::-webkit-scrollbar { width: 4px; }
+/* ── Status tab ── */
+.channel-log { display: flex; flex-direction: column; gap: 0.4rem; max-height: 420px; overflow-y: auto; padding-right: 4px; }
+.channel-log::-webkit-scrollbar { width: 3px; }
 .channel-log::-webkit-scrollbar-track { background: transparent; }
 .channel-log::-webkit-scrollbar-thumb { background: var(--muted); border-radius: 99px; }
-
-.ch-item {
-  display: flex; align-items: center; gap: 0.75rem;
-  padding: 0.7rem 0.9rem;
-  background: var(--bg); border: 1px solid var(--border);
-  border-radius: 8px;
-  animation: fadeSlide 0.25s ease;
-  transition: border-color 0.2s;
-}
-@keyframes fadeSlide {
-  from { opacity: 0; transform: translateY(6px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-.ch-dot {
-  width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
-}
-.ch-dot.online  { background: var(--green); box-shadow: 0 0 6px var(--green); }
+@keyframes fadeSlide { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:translateY(0); } }
+.ch-item { display: flex; align-items: center; gap: 0.7rem; padding: 0.6rem 0.85rem; background: var(--bg); border: 1px solid var(--border); border-radius: 7px; animation: fadeSlide 0.2s ease; }
+.ch-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.ch-dot.online  { background: var(--green); box-shadow: 0 0 5px var(--green); }
 .ch-dot.offline { background: var(--accent2); }
-.ch-dot.pending { background: var(--muted); animation: pulse 1s infinite; }
 @keyframes pulse { 50% { opacity: 0.3; } }
-
-.ch-name { flex: 1; font-size: 0.85rem; font-weight: 600; }
-.ch-status {
-  font-family: var(--mono); font-size: 0.68rem;
-  padding: 0.2rem 0.5rem; border-radius: 4px;
-  font-weight: 500;
-}
-.ch-status.online  { background: rgba(74,222,128,0.1); color: var(--green); }
+.ch-dot.pending { background: var(--muted); animation: pulse 1s infinite; }
+.ch-info { flex: 1; min-width: 0; }
+.ch-name  { font-size: 0.82rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ch-title { font-family: var(--mono); font-size: 0.65rem; color: var(--text-dim); margin-top: 0.15rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ch-right { display: flex; align-items: center; gap: 0.6rem; flex-shrink: 0; }
+.ch-status { font-family: var(--mono); font-size: 0.63rem; padding: 0.15rem 0.42rem; border-radius: 4px; font-weight: 500; }
+.ch-status.online  { background: rgba(74,222,128,0.1);  color: var(--green); }
 .ch-status.offline { background: rgba(255,106,106,0.1); color: var(--accent2); }
-.ch-status.pending { background: var(--border); color: var(--text-dim); }
-.ch-time { font-family: var(--mono); font-size: 0.68rem; color: var(--text-dim); min-width: 38px; text-align: right; }
+.ch-time { font-family: var(--mono); font-size: 0.63rem; color: var(--text-dim); min-width: 32px; text-align: right; }
 
-/* empty state */
-.empty {
-  text-align: center; padding: 2.5rem 1rem;
-  color: var(--text-dim); font-family: var(--mono); font-size: 0.8rem;
-}
-.empty-icon { font-size: 2rem; margin-bottom: 0.75rem; opacity: 0.4; }
+.empty { text-align: center; padding: 2.5rem 1rem; color: var(--text-dim); font-family: var(--mono); font-size: 0.78rem; }
+.empty-icon { font-size: 1.8rem; margin-bottom: 0.6rem; opacity: 0.35; }
 
-/* ── Sub management ── */
-.sub-list { display: flex; flex-direction: column; gap: 0.5rem; }
-.sub-item {
-  display: flex; align-items: center; gap: 0.5rem;
-  animation: fadeSlide 0.2s ease;
-}
-.sub-item input {
-  flex: 1; padding: 0.6rem 0.75rem;
-  background: var(--bg); border: 1px solid var(--border);
-  color: var(--text); font-family: var(--mono); font-size: 0.75rem;
-  border-radius: 6px; outline: none;
-  transition: border-color 0.15s;
-}
-.sub-item input:focus { border-color: var(--accent); }
-.sub-item input.name-input { max-width: 160px; }
-.btn-del {
-  padding: 0.5rem 0.6rem;
-  background: transparent; border: 1px solid var(--border);
-  color: var(--text-dim); border-radius: 6px; cursor: pointer;
-  font-size: 0.8rem; line-height: 1;
-  transition: all 0.15s;
-}
-.btn-del:hover { border-color: var(--accent2); color: var(--accent2); }
+/* ── Subs tab ── */
+.sub-toolbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; }
+.sub-toolbar-left { font-family: var(--mono); font-size: 0.68rem; color: var(--text-dim); }
+.sub-toolbar-right { display: flex; gap: 0.45rem; }
 
-.sub-actions { display: flex; gap: 0.5rem; margin-top: 0.75rem; }
-.btn-sm {
-  padding: 0.55rem 1rem;
-  background: var(--border); color: var(--text); border: none;
-  border-radius: 6px; cursor: pointer;
-  font-family: var(--sans); font-size: 0.78rem; font-weight: 600;
-  transition: background 0.15s;
-}
+.btn-sm { padding: 0.46rem 0.85rem; background: var(--border); color: var(--text); border: none; border-radius: 6px; cursor: pointer; font-family: var(--sans); font-size: 0.74rem; font-weight: 600; transition: background 0.15s; white-space: nowrap; }
 .btn-sm:hover { background: var(--muted); }
-.btn-sm.primary { background: rgba(124,106,255,0.15); color: var(--accent); border: 1px solid rgba(124,106,255,0.3); }
-.btn-sm.primary:hover { background: rgba(124,106,255,0.25); }
+.btn-sm.primary { background: rgba(124,106,255,0.12); color: var(--accent); border: 1px solid rgba(124,106,255,0.25); }
+.btn-sm.primary:hover { background: rgba(124,106,255,0.22); }
 
-/* ── Last gen info ── */
-.gen-info {
-  font-family: var(--mono); font-size: 0.7rem; color: var(--text-dim);
-  display: flex; align-items: center; gap: 0.5rem;
+.sub-list { display: flex; flex-direction: column; gap: 0.55rem; }
+.sub-item { background: var(--bg); border: 1px solid var(--border); border-radius: 9px; transition: border-color 0.15s, opacity 0.15s; }
+.sub-item.drag-over { border-color: var(--accent); background: rgba(124,106,255,0.05); }
+.sub-item.dragging  { opacity: 0.4; }
+.sub-item-logo { border-radius: 0 0 8px 8px; overflow: hidden; }
+.sub-item:hover { border-color: var(--muted); }
+
+.sub-item-head { display: flex; align-items: center; gap: 0.45rem; padding: 0.6rem 0.7rem; }
+.sub-drag { color: var(--muted); font-size: 0.9rem; flex-shrink: 0; user-select: none; padding: 0 0.1rem; cursor: grab; }
+
+.inp-name, .inp-url {
+  padding: 0.42rem 0.6rem;
+  background: var(--surface); border: 1px solid var(--border);
+  color: var(--text); font-family: var(--mono); font-size: 0.72rem;
+  border-radius: 6px; outline: none; transition: border-color 0.15s;
 }
-.gen-info .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+.inp-name:focus, .inp-url:focus { border-color: var(--accent); }
+.inp-name { width: 130px; flex-shrink: 0; }
+.inp-url  { flex: 1; min-width: 0; }
+
+/* custom select */
+.custom-select { position: relative; flex-shrink: 0; }
+.custom-select-btn {
+  display: flex; align-items: center; gap: 0.35rem;
+  padding: 0.42rem 0.6rem;
+  background: var(--surface); border: 1px solid var(--border);
+  color: var(--text); font-family: var(--mono); font-size: 0.72rem;
+  border-radius: 6px; cursor: pointer; user-select: none;
+  transition: border-color 0.15s; white-space: nowrap; min-width: 88px;
+}
+.custom-select-btn:hover { border-color: var(--muted); }
+.custom-select-btn.open { border-color: var(--accent); }
+.csel-arrow { margin-left: auto; font-size: 0.55rem; color: var(--text-dim); transition: transform 0.15s; }
+.custom-select-btn.open .csel-arrow { transform: rotate(180deg); }
+.custom-select-dropdown {
+  position: absolute; top: calc(100% + 4px); left: 0;
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 7px; overflow: hidden; z-index: 200; display: none;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.45); min-width: 110px;
+}
+.custom-select-dropdown.open { display: block; }
+.csel-opt {
+  padding: 0.48rem 0.7rem;
+  font-family: var(--mono); font-size: 0.7rem; color: var(--text-dim);
+  cursor: pointer; transition: background 0.1s, color 0.1s;
+}
+.csel-opt:hover { background: var(--border); color: var(--text); }
+.csel-opt.selected { color: var(--accent); background: rgba(124,106,255,0.08); }
+
+.btn-del { padding: 0.4rem 0.52rem; flex-shrink: 0; background: transparent; border: 1px solid var(--border); color: var(--text-dim); border-radius: 6px; cursor: pointer; font-size: 0.75rem; line-height: 1; transition: all 0.15s; }
+.btn-del:hover { border-color: var(--accent2); color: var(--accent2); background: rgba(255,106,106,0.06); }
+
+.sub-item-logo {
+  display: flex; align-items: center; gap: 0.55rem;
+  padding: 0.55rem 0.7rem;
+  border-top: 1px solid var(--border);
+}
+.logo-preset-label { font-family: var(--mono); font-size: 0.6rem; color: var(--text-dim); flex-shrink: 0; min-width: 24px; }
+.logo-opts { display: flex; gap: 0.3rem; flex-wrap: wrap; }
+.logo-opt { display: flex; flex-direction: column; align-items: center; gap: 0.22rem; cursor: pointer; user-select: none; border: 2px solid transparent; border-radius: 5px; padding: 2px; transition: border-color 0.15s; }
+.logo-opt:hover { border-color: var(--muted); }
+.logo-opt.selected { border-color: var(--accent); }
+.logo-banner { width: 60px; height: 34px; border-radius: 3px; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 0.56rem; font-weight: 700; letter-spacing: 0.02em; }
+.logo-opt-label { font-family: var(--mono); font-size: 0.56rem; color: var(--text-dim); }
 
 /* ── Toast ── */
-.toast {
-  position: fixed; bottom: 2rem; left: 50%; transform: translateX(-50%) translateY(10px);
-  background: var(--surface); border: 1px solid var(--border);
-  color: var(--text); font-family: var(--mono); font-size: 0.78rem;
-  padding: 0.6rem 1.2rem; border-radius: 8px;
-  opacity: 0; transition: all 0.25s; pointer-events: none; z-index: 100;
-  box-shadow: 0 8px 32px rgba(0,0,0,0.5);
-}
+.toast { position: fixed; bottom: 2rem; left: 50%; transform: translateX(-50%) translateY(10px); background: var(--surface); border: 1px solid var(--border); color: var(--text); font-family: var(--mono); font-size: 0.73rem; padding: 0.5rem 1rem; border-radius: 8px; opacity: 0; transition: all 0.2s; pointer-events: none; z-index: 200; box-shadow: 0 8px 32px rgba(0,0,0,0.5); }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
-/* responsive */
-@media (max-width: 540px) {
-  .stats { grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
+@media (max-width: 560px) {
+  .stats { gap: 0.5rem; }
   .stat-value { font-size: 1.5rem; }
-  header { flex-direction: column; align-items: flex-start; gap: 0.75rem; }
-  .sub-item input.name-input { max-width: 100px; }
+  header { flex-direction: column; align-items: flex-start; gap: 0.6rem; }
+  .inp-name { width: 100px; }
+  .tab-btn { padding: 0.48rem 0.7rem; font-size: 0.7rem; }
 }
 </style>
 </head>
 <body>
 <div class="wrap">
 
-  <!-- Header -->
   <header>
     <div class="logo">
       <div class="logo-icon">📡</div>
       <h1>Stream<span>Sync</span></h1>
     </div>
-    <div class="badge">M3U 订阅生成器</div>
+    <div class="badge">streamlink-m3u-converter</div>
   </header>
 
-  <!-- Stats -->
   <div class="stats">
     <div class="stat-card">
       <div class="stat-label">订阅源</div>
@@ -300,68 +272,85 @@ header {
     </div>
   </div>
 
-  <!-- Generate panel -->
-  <div class="panel">
-    <div class="panel-header">
-      <div class="panel-title">生成订阅</div>
+  <div class="tabs-nav">
+    <button class="tab-btn active" onclick="switchTab('generate',this)">生成</button>
+    <button class="tab-btn" onclick="switchTab('status',this)">频道状态</button>
+    <button class="tab-btn" onclick="switchTab('subs',this)">管理订阅源</button>
+  </div>
+
+  <div class="tabs-body">
+
+    <!-- 生成 -->
+    <div class="tab-pane active" id="tab-generate">
       <div class="gen-info" id="gen-info" style="display:none">
         <div class="dot"></div>
         <span id="gen-time"></span>
       </div>
-    </div>
-
-    <div class="progress-wrap" id="progress-wrap" style="display:none">
-      <div class="progress-meta">
-        <span id="progress-label">正在获取直播流…</span>
-        <span id="progress-pct">0%</span>
+      <div class="progress-wrap" id="progress-wrap" style="display:none">
+        <div class="progress-meta">
+          <span id="progress-label">正在获取直播流…</span>
+          <span id="progress-pct">0%</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="progress-fill"></div>
+        </div>
       </div>
-      <div class="progress-track">
-        <div class="progress-fill" id="progress-fill"></div>
-      </div>
-    </div>
-
-    <button class="btn-generate" id="btn-gen" onclick="startGenerate()">
-      <span id="btn-icon">⚡</span>
-      <span id="btn-text">生成订阅文件</span>
-    </button>
-
-    <div class="sub-url-row" id="url-row" style="display:none">
-      <input class="sub-url-input" id="sub-url" readonly>
-      <button class="btn-copy" id="btn-copy" onclick="copyUrl()">复制</button>
-    </div>
-  </div>
-
-  <!-- Channel log -->
-  <div class="panel">
-    <div class="panel-header">
-      <div class="panel-title">频道状态</div>
-    </div>
-    <div class="channel-log" id="channel-log">
-      <div class="empty">
-        <div class="empty-icon">📋</div>
-        点击"生成订阅文件"开始
+      <button class="btn-generate" id="btn-gen" onclick="startGenerate()">
+        <span id="btn-icon">⚡</span>
+        <span id="btn-text">生成订阅文件</span>
+      </button>
+      <div class="sub-url-row" id="url-row" style="display:none">
+        <input class="sub-url-input" id="sub-url" readonly>
+        <button class="btn-copy" id="btn-copy" onclick="copyUrl()">复制</button>
       </div>
     </div>
-  </div>
 
-  <!-- Subscription management -->
-  <div class="panel">
-    <div class="panel-header">
-      <div class="panel-title">管理订阅源</div>
+    <!-- 频道状态 -->
+    <div class="tab-pane" id="tab-status">
+      <div class="channel-log" id="channel-log">
+        <div class="empty">
+          <div class="empty-icon">📋</div>
+          先生成订阅文件
+        </div>
+      </div>
     </div>
-    <div class="sub-list" id="sub-list"></div>
-    <div class="sub-actions">
-      <button class="btn-sm" onclick="addSub()">＋ 添加</button>
-      <button class="btn-sm primary" onclick="saveSubs()">保存</button>
-    </div>
-  </div>
 
+    <!-- 管理订阅源 -->
+    <div class="tab-pane" id="tab-subs">
+      <div class="sub-toolbar">
+        <div class="sub-toolbar-left" id="sub-count">0 个频道</div>
+        <div class="sub-toolbar-right">
+          <button class="btn-sm" onclick="addSub()">＋ 添加</button>
+          <button class="btn-sm primary" onclick="saveSubs()">保存</button>
+        </div>
+      </div>
+      <div class="sub-list" id="sub-list"></div>
+    </div>
+
+  </div>
 </div>
-
 <div class="toast" id="toast"></div>
 
 <script>
+const LOGO_PRESETS = [
+  { key:'none',     label:'无',       logoUrl:'',                                   bg:'#1e1e2e', fg:'#6b6b88', text:'—'       },
+  { key:'bilibili', label:'哔哩哔哩', logoUrl:'https://www.bilibili.com/favicon.ico', bg:'#00a1d6', fg:'#ffffff', text:'bilibili' },
+  { key:'douyu',    label:'斗鱼',     logoUrl:'https://www.douyu.com/favicon.ico',    bg:'#ff5400', fg:'#ffffff', text:'斗鱼'     },
+  { key:'douyin',   label:'抖音',     logoUrl:'https://www.douyin.com/favicon.ico',   bg:'#161823', fg:'#ffffff', text:'抖音'     },
+  { key:'youtube',  label:'YouTube',  logoUrl:'https://www.youtube.com/favicon.ico',  bg:'#ff0000', fg:'#ffffff', text:'YouTube'  },
+  { key:'twitch',   label:'Twitch',   logoUrl:'https://www.twitch.tv/favicon.ico',    bg:'#9147ff', fg:'#ffffff', text:'Twitch'   },
+];
+const GROUPS = ['默认','哔哩哔哩','斗鱼','抖音','YouTube','Twitch'];
+
 let subs = [];
+
+// ── tabs ──────────────────────────────────────────────────────────────────────
+function switchTab(name, btn) {
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  btn.classList.add('active');
+}
 
 // ── init ──────────────────────────────────────────────────────────────────────
 async function init() {
@@ -369,23 +358,16 @@ async function init() {
     fetch('/api/subs').then(r => r.json()).catch(() => []),
     fetch('/api/state').then(r => r.json()).catch(() => ({})),
   ]);
-
   subs = subsData;
   renderSubList();
-
+  updateSubCount();
   document.getElementById('stat-total').textContent = subs.length;
-
   if (state && state.generated_at) {
     document.getElementById('stat-online').textContent  = state.online  ?? '—';
     document.getElementById('stat-offline').textContent = state.offline ?? '—';
-    document.getElementById('gen-time').textContent = '上次：' + state.generated_at.replace('T',' ');
+    document.getElementById('gen-time').textContent = '上次生成：' + state.generated_at.replace('T',' ');
     document.getElementById('gen-info').style.display = 'flex';
-
-    // restore channel list from state
-    if (state.channels) {
-      renderChannelLog(state.channels);
-    }
-
+    if (state.channels) renderChannelLog(state.channels);
     showUrlRow();
   }
 }
@@ -396,13 +378,8 @@ function startGenerate() {
   btn.disabled = true;
   document.getElementById('btn-icon').textContent = '⏳';
   document.getElementById('btn-text').textContent = '生成中…';
-
-  const log = document.getElementById('channel-log');
-  log.innerHTML = '';
-
-  const pWrap = document.getElementById('progress-wrap');
-  pWrap.style.display = 'block';
-
+  document.getElementById('channel-log').innerHTML = '';
+  document.getElementById('progress-wrap').style.display = 'block';
   const fill = document.getElementById('progress-fill');
   const pct  = document.getElementById('progress-pct');
   const lbl  = document.getElementById('progress-label');
@@ -410,41 +387,30 @@ function startGenerate() {
   fill.classList.remove('done');
 
   const es = new EventSource('/api/generate');
-
   es.onmessage = (e) => {
     const msg = JSON.parse(e.data);
-
-    if (msg.type === 'start') {
-      lbl.textContent = `正在获取 ${msg.total} 个频道的直播流…`;
-    }
-
+    if (msg.type === 'start') lbl.textContent = `正在获取 ${msg.total} 个频道…`;
     if (msg.type === 'progress') {
       fill.style.width = msg.progress + '%';
       pct.textContent  = msg.progress + '%';
-      lbl.textContent  = `${msg.done} / ${msg.total} 已完成`;
+      lbl.textContent  = `${msg.done} / ${msg.total} 已处理`;
       appendChannelItem(msg.channel);
     }
-
     if (msg.type === 'done') {
-      fill.style.width = '100%';
-      fill.classList.add('done');
-      pct.textContent  = '100%';
-      lbl.textContent  = `完成 · ${msg.online} 在线 / ${msg.offline} 离线`;
-
+      fill.style.width = '100%'; fill.classList.add('done');
+      pct.textContent = '100%';
+      lbl.textContent = `完成 · ${msg.online} 在线 / ${msg.offline} 离线`;
       document.getElementById('stat-online').textContent  = msg.online;
       document.getElementById('stat-offline').textContent = msg.offline;
-      document.getElementById('gen-time').textContent = '上次：' + msg.generated_at.replace('T',' ');
+      document.getElementById('gen-time').textContent = '上次生成：' + msg.generated_at.replace('T',' ');
       document.getElementById('gen-info').style.display = 'flex';
-
       btn.disabled = false;
       document.getElementById('btn-icon').textContent = '✅';
       document.getElementById('btn-text').textContent = '重新生成';
-
       showUrlRow();
-      showToast(`生成完成 · ${msg.online} 个在线频道`);
+      showToast(`完成 · ${msg.online} 个在线频道`);
       es.close();
     }
-
     if (msg.type === 'error') {
       showToast('错误：' + msg.msg);
       btn.disabled = false;
@@ -453,10 +419,8 @@ function startGenerate() {
       es.close();
     }
   };
-
   es.onerror = () => {
-    es.close();
-    btn.disabled = false;
+    es.close(); btn.disabled = false;
     document.getElementById('btn-icon').textContent = '⚡';
     document.getElementById('btn-text').textContent = '生成订阅文件';
     showToast('连接中断，请重试');
@@ -466,15 +430,22 @@ function startGenerate() {
 // ── channel log ───────────────────────────────────────────────────────────────
 function appendChannelItem(ch) {
   const log = document.getElementById('channel-log');
+  const empty = log.querySelector('.empty');
+  if (empty) empty.remove();
   const item = document.createElement('div');
   item.className = 'ch-item';
-  item.id = 'ch-' + ch.id;
+  const titleHtml = ch.title && ch.title !== ch.name
+    ? `<div class="ch-title">${esc(ch.title)}</div>` : '';
   item.innerHTML = `
     <div class="ch-dot ${ch.status}"></div>
-    <div class="ch-name">${ch.name}</div>
-    <div class="ch-status ${ch.status}">${ch.status === 'online' ? '在线' : '离线'}</div>
-    <div class="ch-time">${ch.elapsed}s</div>
-  `;
+    <div class="ch-info">
+      <div class="ch-name">${esc(ch.name)}</div>
+      ${titleHtml}
+    </div>
+    <div class="ch-right">
+      <div class="ch-status ${ch.status}">${ch.status==='online'?'在线':'离线'}</div>
+      <div class="ch-time">${ch.elapsed}s</div>
+    </div>`;
   log.appendChild(item);
   log.scrollTop = log.scrollHeight;
 }
@@ -483,55 +454,162 @@ function renderChannelLog(channels) {
   const log = document.getElementById('channel-log');
   log.innerHTML = '';
   channels.forEach(ch => appendChannelItem({
-    id: ch.id, name: ch.name, status: ch.status, elapsed: ch.elapsed
+    id:ch.id, name:ch.name, title:ch.title, status:ch.status, elapsed:ch.elapsed,
   }));
 }
 
-// ── subscription url ──────────────────────────────────────────────────────────
 function showUrlRow() {
-  const row = document.getElementById('url-row');
-  row.style.display = 'flex';
+  document.getElementById('url-row').style.display = 'flex';
   document.getElementById('sub-url').value = location.origin + '/output/playlist.m3u';
 }
 
 function copyUrl() {
-  const url = document.getElementById('sub-url').value;
-  navigator.clipboard.writeText(url).then(() => {
+  navigator.clipboard.writeText(document.getElementById('sub-url').value).then(() => {
     const btn = document.getElementById('btn-copy');
-    btn.textContent = '已复制 ✓';
-    btn.classList.add('copied');
+    btn.textContent = '已复制 ✓'; btn.classList.add('copied');
     setTimeout(() => { btn.textContent = '复制'; btn.classList.remove('copied'); }, 1800);
   });
 }
 
+// ── custom select ─────────────────────────────────────────────────────────────
+function buildCustomSelect(idx, currentGroup) {
+  const id = `csel-${idx}`;
+  const opts = GROUPS.map(g =>
+    `<div class="csel-opt${g===currentGroup?' selected':''}" onclick="selectGroup(${idx},'${g}',this)">${g}</div>`
+  ).join('');
+  return `
+    <div class="custom-select" id="${id}">
+      <div class="custom-select-btn" onclick="toggleSelect('${id}')">
+        <span class="csel-value">${currentGroup}</span>
+        <span class="csel-arrow">▾</span>
+      </div>
+      <div class="custom-select-dropdown">${opts}</div>
+    </div>`;
+}
+
+function toggleSelect(id) {
+  document.querySelectorAll('.custom-select').forEach(el => {
+    if (el.id !== id) {
+      el.querySelector('.custom-select-btn').classList.remove('open');
+      el.querySelector('.custom-select-dropdown').classList.remove('open');
+    }
+  });
+  const wrap = document.getElementById(id);
+  wrap.querySelector('.custom-select-btn').classList.toggle('open');
+  wrap.querySelector('.custom-select-dropdown').classList.toggle('open');
+}
+
+function selectGroup(idx, value, el) {
+  subs[idx].group = value;
+  const wrap = el.closest('.custom-select');
+  wrap.querySelector('.csel-value').textContent = value;
+  wrap.querySelectorAll('.csel-opt').forEach(o => o.classList.remove('selected'));
+  el.classList.add('selected');
+  wrap.querySelector('.custom-select-btn').classList.remove('open');
+  wrap.querySelector('.custom-select-dropdown').classList.remove('open');
+}
+
+document.addEventListener('click', e => {
+  if (!e.target.closest('.custom-select')) {
+    document.querySelectorAll('.custom-select').forEach(el => {
+      el.querySelector('.custom-select-btn').classList.remove('open');
+      el.querySelector('.custom-select-dropdown').classList.remove('open');
+    });
+  }
+});
+
 // ── sub management ────────────────────────────────────────────────────────────
+let dragSrcIdx = null;
+
 function renderSubList() {
   const list = document.getElementById('sub-list');
   list.innerHTML = '';
+  if (!subs.length) {
+    list.innerHTML = '<div class="empty"><div class="empty-icon">📭</div>还没有订阅源，点击添加</div>';
+    return;
+  }
   subs.forEach((s, i) => {
+    const currentLogo  = s.logo  || '';
+    const currentGroup = s.group || '默认';
+    const logoOptsBtns = LOGO_PRESETS.map(p => {
+      const sel = currentLogo === p.logoUrl ? 'selected' : '';
+      return `<div class="logo-opt ${sel}" onclick="selectLogo(${i},'${esc(p.logoUrl)}',this)">
+        <span class="logo-banner" style="background:${p.bg};color:${p.fg}">${p.text}</span>
+        <span class="logo-opt-label">${p.label}</span>
+      </div>`;
+    }).join('');
     const row = document.createElement('div');
     row.className = 'sub-item';
+    row.draggable = true;
+    row.dataset.idx = i;
     row.innerHTML = `
-      <input class="name-input" placeholder="频道名" value="${esc(s.name)}" oninput="subs[${i}].name=this.value">
-      <input placeholder="直播间地址" value="${esc(s.url)}" oninput="subs[${i}].url=this.value">
-      <button class="btn-del" onclick="delSub(${i})">✕</button>
-    `;
+      <div class="sub-item-head">
+        <span class="sub-drag" title="拖拽排序">⠿</span>
+        <input class="inp-name" placeholder="备注名" value="${esc(s.name)}" oninput="subs[${i}].name=this.value">
+        <input class="inp-url"  placeholder="直播间地址" value="${esc(s.url)}" oninput="subs[${i}].url=this.value">
+        ${buildCustomSelect(i, currentGroup)}
+        <button class="btn-del" onclick="delSub(${i})" title="删除">✕</button>
+      </div>
+      <div class="sub-item-logo">
+        <span class="logo-preset-label">封面</span>
+        <div class="logo-opts">${logoOptsBtns}</div>
+      </div>`;
+
+    // drag events
+    row.addEventListener('dragstart', e => {
+      dragSrcIdx = i;
+      setTimeout(() => row.classList.add('dragging'), 0);
+      e.dataTransfer.effectAllowed = 'move';
+    });
+    row.addEventListener('dragend', () => {
+      row.classList.remove('dragging');
+      document.querySelectorAll('.sub-item').forEach(el => el.classList.remove('drag-over'));
+    });
+    row.addEventListener('dragover', e => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      document.querySelectorAll('.sub-item').forEach(el => el.classList.remove('drag-over'));
+      row.classList.add('drag-over');
+    });
+    row.addEventListener('dragleave', () => row.classList.remove('drag-over'));
+    row.addEventListener('drop', e => {
+      e.preventDefault();
+      const targetIdx = parseInt(row.dataset.idx);
+      if (dragSrcIdx === null || dragSrcIdx === targetIdx) return;
+      const moved = subs.splice(dragSrcIdx, 1)[0];
+      subs.splice(targetIdx, 0, moved);
+      dragSrcIdx = null;
+      renderSubList();
+      updateSubCount();
+    });
+
     list.appendChild(row);
   });
 }
 
+function selectLogo(idx, url, el) {
+  subs[idx].logo = url;
+  el.closest('.logo-opts').querySelectorAll('.logo-opt').forEach(o => o.classList.remove('selected'));
+  el.classList.add('selected');
+}
+
+function updateSubCount() {
+  document.getElementById('sub-count').textContent = `${subs.length} 个频道`;
+}
+
 function addSub() {
-  subs.push({ id: 'ch' + Date.now(), name: '', url: '', group: '直播' });
+  subs.push({ id:'ch'+Date.now(), name:'', url:'', logo:'', group:'默认' });
   renderSubList();
+  updateSubCount();
   document.getElementById('stat-total').textContent = subs.length;
-  // focus last name input
-  const inputs = document.querySelectorAll('.sub-item .name-input');
-  inputs[inputs.length - 1]?.focus();
+  const inputs = document.querySelectorAll('.inp-name');
+  inputs[inputs.length-1]?.focus();
 }
 
 function delSub(i) {
   subs.splice(i, 1);
   renderSubList();
+  updateSubCount();
   document.getElementById('stat-total').textContent = subs.length;
 }
 
@@ -541,22 +619,18 @@ async function saveSubs() {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(subs),
   });
-  if (res.ok) {
-    showToast('订阅源已保存');
-    document.getElementById('stat-total').textContent = subs.length;
-  }
+  if (res.ok) { showToast('已保存'); updateSubCount(); }
 }
 
 // ── utils ─────────────────────────────────────────────────────────────────────
-function esc(s) { return (s||'').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
+function esc(s) { return (s||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
 
 let toastTimer;
 function showToast(msg) {
   const t = document.getElementById('toast');
-  t.textContent = msg;
-  t.classList.add('show');
+  t.textContent = msg; t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
 }
 
 init();

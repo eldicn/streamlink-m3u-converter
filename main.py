@@ -22,10 +22,7 @@ OUTPUT_DIR.mkdir(exist_ok=True)
 
 # ── init sub.json if missing ──────────────────────────────────────────────────
 if not DATA_FILE.exists():
-    DATA_FILE.write_text(json.dumps([
-        {"id": "demo1", "name": "示例频道 1", "url": "https://www.youtube.com/watch?v=jfKfPfyJRdk"},
-        {"id": "demo2", "name": "示例频道 2", "url": "https://www.twitch.tv/shroud"},
-    ], ensure_ascii=False, indent=2))
+    DATA_FILE.write_text("[]")
 
 app = FastAPI()
 
@@ -38,26 +35,33 @@ class Channel(BaseModel):
     name: str
     url: str
     logo: Optional[str] = ""
-    group: Optional[str] = "直播"
+    group: Optional[str] = "默认"
 
 # ── streamlink helper (blocking, run in thread) ───────────────────────────────
-def get_real_url(url: str) -> Optional[str]:
+def get_stream_info(url: str) -> dict:
+    """Returns {"real_url": str|None, "title": str|None}"""
     try:
         import streamlink as sl
         session = sl.Streamlink()
         streams = session.streams(url)
         if not streams:
-            return None
+            return {"real_url": None, "title": None}
+        # try to get title via plugin
+        title = None
+        try:
+            plugin_cls, options, resolved_url = session.resolve_url(url)
+            plugin = plugin_cls(session, resolved_url)
+            title = plugin.get_title()
+        except Exception:
+            pass
         for quality in ("best", "1080p", "720p", "480p", "360p", "worst"):
             if quality in streams:
                 s = streams[quality]
-                # HLSStream / HTTPStream both have .url
                 if hasattr(s, "url"):
-                    return s.url
-                # MultivariantPlaylist etc – fall through
-        return None
+                    return {"real_url": s.url, "title": title}
+        return {"real_url": None, "title": title}
     except Exception:
-        return None
+        return {"real_url": None, "title": None}
 
 # ── SSE generator ─────────────────────────────────────────────────────────────
 async def generate_playlist_sse():
@@ -79,15 +83,18 @@ async def generate_playlist_sse():
 
     async def process(ch, idx):
         start = time.time()
-        real_url = await loop.run_in_executor(executor, get_real_url, ch["url"])
+        info = await loop.run_in_executor(executor, get_stream_info, ch["url"])
         elapsed = round(time.time() - start, 1)
-        status = "online" if real_url else "offline"
+        real_url = info["real_url"]
+        title    = info["title"] or ch["name"]  # fallback to user-set name
+        status   = "online" if real_url else "offline"
         entry = {
             "id":      ch.get("id", str(idx)),
             "name":    ch["name"],
+            "title":   title,
             "url":     ch["url"],
             "logo":    ch.get("logo", ""),
-            "group":   ch.get("group", "直播"),
+            "group":   ch.get("group", "默认"),
             "real_url": real_url,
             "status":  status,
             "elapsed": elapsed,
@@ -110,6 +117,7 @@ async def generate_playlist_sse():
             "channel": {
                 "id":      entry["id"],
                 "name":    entry["name"],
+                "title":   entry["title"],
                 "status":  entry["status"],
                 "elapsed": entry["elapsed"],
             }
@@ -121,8 +129,8 @@ async def generate_playlist_sse():
     lines = ["#EXTM3U"]
     for r in online:
         lines.append(
-            f'#EXTINF:-1 tvg-id="{r["id"]}" tvg-logo="{r["logo"]}" '
-            f'group-title="{r["group"]}",{r["name"]}'
+            f'#EXTINF:-1 tvg-id="{r["url"]}" tvg-logo="{r["logo"]}" '
+            f'group-title="{r["group"]}",{r["title"]}'
         )
         lines.append(r["real_url"])
     PLAYLIST.write_text("\n".join(lines), encoding="utf-8")
