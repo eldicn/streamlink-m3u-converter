@@ -72,24 +72,30 @@ async def generate_playlist_sse():
 
     subs = json.loads(DATA_FILE.read_text())
     total = len(subs)
-    gen_state = {"running": True, "total": total, "done": 0, "results": []}
+    gen_state = {"running": True, "total": total, "done": 0}
 
     yield f"data: {json.dumps({'type':'start','total':total})}\n\n"
 
     loop = asyncio.get_event_loop()
     executor = ThreadPoolExecutor(max_workers=6)
 
-    results = []
+    # kick off all fetches concurrently, preserve order via list of futures
+    start_times = [time.time()] * total
+    futs = []
+    for i, ch in enumerate(subs):
+        start_times[i] = time.time()
+        futs.append(loop.run_in_executor(executor, get_stream_info, ch["url"]))
 
-    async def process(ch, idx):
-        start = time.time()
-        info = await loop.run_in_executor(executor, get_stream_info, ch["url"])
-        elapsed = round(time.time() - start, 1)
+    results = []
+    # await each future in original order → status tab + m3u both match sub.json order
+    for i, (ch, fut) in enumerate(zip(subs, futs)):
+        info    = await fut
+        elapsed = round(time.time() - start_times[i], 1)
         real_url = info["real_url"]
-        title    = info["title"] or ch["name"]  # fallback to user-set name
+        title    = info["title"] or ch["name"]
         status   = "online" if real_url else "offline"
         entry = {
-            "id":      ch.get("id", str(idx)),
+            "id":      ch.get("id", str(i)),
             "name":    ch["name"],
             "title":   title,
             "url":     ch["url"],
@@ -101,19 +107,12 @@ async def generate_playlist_sse():
         }
         results.append(entry)
         gen_state["done"] += 1
-        return entry
-
-    tasks = [process(ch, i) for i, ch in enumerate(subs)]
-
-    # yield progress as each task completes
-    for coro in asyncio.as_completed(tasks):
-        entry = await coro
         progress = round(gen_state["done"] / total * 100)
         payload = {
-            "type":     "progress",
+            "type":    "progress",
             "progress": progress,
-            "done":     gen_state["done"],
-            "total":    total,
+            "done":    gen_state["done"],
+            "total":   total,
             "channel": {
                 "id":      entry["id"],
                 "name":    entry["name"],

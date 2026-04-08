@@ -358,7 +358,11 @@ async function init() {
     fetch('/api/subs').then(r => r.json()).catch(() => []),
     fetch('/api/state').then(r => r.json()).catch(() => ({})),
   ]);
-  subs = subsData;
+  subs = subsData.map(s => ({
+    ...s,
+    // 兼容旧数据：旧版默认分组是"直播"，统一迁移为"默认"
+    group: (s.group === '直播' || !s.group) ? '默认' : s.group,
+  }));
   renderSubList();
   updateSubCount();
   document.getElementById('stat-total').textContent = subs.length;
