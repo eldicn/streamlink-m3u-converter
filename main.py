@@ -1,0 +1,179 @@
+import json
+import asyncio
+import time
+from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+from typing import Optional
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import HTMLResponse, FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+# ── paths ────────────────────────────────────────────────────────────────────
+BASE_DIR   = Path(__file__).parent
+DATA_FILE  = BASE_DIR / "sub.json"
+OUTPUT_DIR = BASE_DIR / "output"
+PLAYLIST   = OUTPUT_DIR / "playlist.m3u"
+STATE_FILE = OUTPUT_DIR / "state.json"
+
+OUTPUT_DIR.mkdir(exist_ok=True)
+
+# ── init sub.json if missing ──────────────────────────────────────────────────
+if not DATA_FILE.exists():
+    DATA_FILE.write_text(json.dumps([
+        {"id": "demo1", "name": "示例频道 1", "url": "https://www.youtube.com/watch?v=jfKfPfyJRdk"},
+        {"id": "demo2", "name": "示例频道 2", "url": "https://www.twitch.tv/shroud"},
+    ], ensure_ascii=False, indent=2))
+
+app = FastAPI()
+
+# ── in-memory generation state ────────────────────────────────────────────────
+gen_state: dict = {"running": False}
+
+# ── models ────────────────────────────────────────────────────────────────────
+class Channel(BaseModel):
+    id: str
+    name: str
+    url: str
+    logo: Optional[str] = ""
+    group: Optional[str] = "直播"
+
+# ── streamlink helper (blocking, run in thread) ───────────────────────────────
+def get_real_url(url: str) -> Optional[str]:
+    try:
+        import streamlink as sl
+        session = sl.Streamlink()
+        streams = session.streams(url)
+        if not streams:
+            return None
+        for quality in ("best", "1080p", "720p", "480p", "360p", "worst"):
+            if quality in streams:
+                s = streams[quality]
+                # HLSStream / HTTPStream both have .url
+                if hasattr(s, "url"):
+                    return s.url
+                # MultivariantPlaylist etc – fall through
+        return None
+    except Exception:
+        return None
+
+# ── SSE generator ─────────────────────────────────────────────────────────────
+async def generate_playlist_sse():
+    global gen_state
+    if gen_state.get("running"):
+        yield "data: {\"type\":\"error\",\"msg\":\"already running\"}\n\n"
+        return
+
+    subs = json.loads(DATA_FILE.read_text())
+    total = len(subs)
+    gen_state = {"running": True, "total": total, "done": 0, "results": []}
+
+    yield f"data: {json.dumps({'type':'start','total':total})}\n\n"
+
+    loop = asyncio.get_event_loop()
+    executor = ThreadPoolExecutor(max_workers=6)
+
+    results = []
+
+    async def process(ch, idx):
+        start = time.time()
+        real_url = await loop.run_in_executor(executor, get_real_url, ch["url"])
+        elapsed = round(time.time() - start, 1)
+        status = "online" if real_url else "offline"
+        entry = {
+            "id":      ch.get("id", str(idx)),
+            "name":    ch["name"],
+            "url":     ch["url"],
+            "logo":    ch.get("logo", ""),
+            "group":   ch.get("group", "直播"),
+            "real_url": real_url,
+            "status":  status,
+            "elapsed": elapsed,
+        }
+        results.append(entry)
+        gen_state["done"] += 1
+        return entry
+
+    tasks = [process(ch, i) for i, ch in enumerate(subs)]
+
+    # yield progress as each task completes
+    for coro in asyncio.as_completed(tasks):
+        entry = await coro
+        progress = round(gen_state["done"] / total * 100)
+        payload = {
+            "type":     "progress",
+            "progress": progress,
+            "done":     gen_state["done"],
+            "total":    total,
+            "channel": {
+                "id":      entry["id"],
+                "name":    entry["name"],
+                "status":  entry["status"],
+                "elapsed": entry["elapsed"],
+            }
+        }
+        yield f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+    # write playlist
+    online = [r for r in results if r["real_url"]]
+    lines = ["#EXTM3U"]
+    for r in online:
+        lines.append(
+            f'#EXTINF:-1 tvg-id="{r["id"]}" tvg-logo="{r["logo"]}" '
+            f'group-title="{r["group"]}",{r["name"]}'
+        )
+        lines.append(r["real_url"])
+    PLAYLIST.write_text("\n".join(lines), encoding="utf-8")
+
+    # write state
+    state = {
+        "generated_at": datetime.now().isoformat(timespec="seconds"),
+        "total": total,
+        "online": len(online),
+        "offline": total - len(online),
+        "channels": results,
+    }
+    STATE_FILE.write_text(json.dumps(state, ensure_ascii=False, indent=2))
+    gen_state["running"] = False
+
+    yield f"data: {json.dumps({'type':'done','online':len(online),'offline':total-len(online),'generated_at':state['generated_at']}, ensure_ascii=False)}\n\n"
+    executor.shutdown(wait=False)
+
+# ── API routes ────────────────────────────────────────────────────────────────
+@app.get("/api/generate")
+async def generate():
+    return StreamingResponse(
+        generate_playlist_sse(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+@app.get("/api/subs")
+async def get_subs():
+    return json.loads(DATA_FILE.read_text())
+
+@app.post("/api/subs")
+async def save_subs(channels: list[Channel]):
+    DATA_FILE.write_text(
+        json.dumps([c.model_dump() for c in channels], ensure_ascii=False, indent=2)
+    )
+    return {"ok": True}
+
+@app.get("/api/state")
+async def get_state():
+    if STATE_FILE.exists():
+        return json.loads(STATE_FILE.read_text())
+    return {}
+
+@app.get("/output/playlist.m3u")
+async def get_playlist():
+    if not PLAYLIST.exists():
+        raise HTTPException(404, "尚未生成订阅文件")
+    return FileResponse(PLAYLIST, media_type="application/x-mpegURL", filename="playlist.m3u")
+
+# ── frontend ──────────────────────────────────────────────────────────────────
+@app.get("/", response_class=HTMLResponse)
+async def index():
+    return (BASE_DIR / "index.html").read_text(encoding="utf-8")

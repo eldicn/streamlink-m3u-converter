@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StreamSync · 直播订阅生成器</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:        #0a0a0f;
+  --surface:   #111118;
+  --border:    #1e1e2e;
+  --accent:    #7c6aff;
+  --accent2:   #ff6a6a;
+  --green:     #4ade80;
+  --muted:     #3a3a50;
+  --text:      #e8e8f0;
+  --text-dim:  #6b6b88;
+  --radius:    12px;
+  --mono:      'DM Mono', monospace;
+  --sans:      'Syne', sans-serif;
+}
+
+html { font-size: 16px; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 2rem 1rem 4rem;
+}
+
+/* noise overlay */
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+  pointer-events: none; z-index: 0;
+}
+
+.wrap { width: 100%; max-width: 780px; position: relative; z-index: 1; }
+
+/* ── Header ── */
+header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 2rem 0 2.5rem;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 2rem;
+}
+.logo { display: flex; align-items: center; gap: 0.75rem; }
+.logo-icon {
+  width: 36px; height: 36px;
+  background: var(--accent);
+  border-radius: 8px;
+  display: grid; place-items: center;
+  font-size: 18px;
+}
+.logo h1 { font-size: 1.25rem; font-weight: 800; letter-spacing: -0.02em; }
+.logo span { color: var(--accent); }
+.badge {
+  font-family: var(--mono); font-size: 0.7rem;
+  background: var(--border); color: var(--text-dim);
+  padding: 0.25rem 0.6rem; border-radius: 99px;
+}
+
+/* ── Stat cards ── */
+.stats {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem;
+  margin-bottom: 2rem;
+}
+.stat-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+  transition: border-color 0.2s;
+}
+.stat-card:hover { border-color: var(--muted); }
+.stat-label { font-family: var(--mono); font-size: 0.65rem; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 0.5rem; }
+.stat-value { font-size: 2rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
+.stat-value.green { color: var(--green); }
+.stat-value.red   { color: var(--accent2); }
+.stat-value.purple{ color: var(--accent); }
+.stat-sub { font-family: var(--mono); font-size: 0.7rem; color: var(--text-dim); margin-top: 0.35rem; }
+
+/* ── Generate panel ── */
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.5rem;
+  margin-bottom: 1.5rem;
+}
+.panel-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 1.25rem;
+}
+.panel-title { font-size: 0.8rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-dim); }
+
+/* progress bar */
+.progress-wrap { margin-bottom: 1rem; }
+.progress-meta {
+  display: flex; justify-content: space-between;
+  font-family: var(--mono); font-size: 0.72rem; color: var(--text-dim);
+  margin-bottom: 0.5rem;
+}
+.progress-track {
+  height: 6px; background: var(--border); border-radius: 99px; overflow: hidden;
+}
+.progress-fill {
+  height: 100%; width: 0%;
+  background: linear-gradient(90deg, var(--accent), #b06aff);
+  border-radius: 99px;
+  transition: width 0.4s ease;
+}
+.progress-fill.done { background: linear-gradient(90deg, var(--green), #22d3ee); }
+
+/* generate button */
+.btn-generate {
+  width: 100%; padding: 0.9rem;
+  background: var(--accent);
+  color: #fff; border: none;
+  border-radius: 8px; cursor: pointer;
+  font-family: var(--sans); font-size: 0.9rem; font-weight: 700;
+  letter-spacing: 0.04em;
+  transition: opacity 0.15s, transform 0.1s;
+  display: flex; align-items: center; justify-content: center; gap: 0.5rem;
+}
+.btn-generate:hover:not(:disabled) { opacity: 0.88; transform: translateY(-1px); }
+.btn-generate:active:not(:disabled) { transform: translateY(0); }
+.btn-generate:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* subscription url */
+.sub-url-row {
+  display: flex; gap: 0.5rem; margin-top: 1rem;
+}
+.sub-url-input {
+  flex: 1;
+  background: var(--bg); border: 1px solid var(--border);
+  color: var(--text-dim); font-family: var(--mono); font-size: 0.75rem;
+  padding: 0.6rem 0.75rem; border-radius: 6px;
+  outline: none; cursor: text;
+}
+.btn-copy {
+  padding: 0.6rem 1rem;
+  background: var(--border); color: var(--text); border: none;
+  border-radius: 6px; cursor: pointer;
+  font-family: var(--mono); font-size: 0.72rem; font-weight: 500;
+  transition: background 0.15s;
+  white-space: nowrap;
+}
+.btn-copy:hover { background: var(--muted); }
+.btn-copy.copied { background: var(--green); color: #000; }
+
+/* ── Channel log ── */
+.channel-log {
+  display: flex; flex-direction: column; gap: 0.5rem;
+  max-height: 360px; overflow-y: auto;
+  padding-right: 4px;
+}
+.channel-log::-webkit-scrollbar { width: 4px; }
+.channel-log::-webkit-scrollbar-track { background: transparent; }
+.channel-log::-webkit-scrollbar-thumb { background: var(--muted); border-radius: 99px; }
+
+.ch-item {
+  display: flex; align-items: center; gap: 0.75rem;
+  padding: 0.7rem 0.9rem;
+  background: var(--bg); border: 1px solid var(--border);
+  border-radius: 8px;
+  animation: fadeSlide 0.25s ease;
+  transition: border-color 0.2s;
+}
+@keyframes fadeSlide {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.ch-dot {
+  width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+}
+.ch-dot.online  { background: var(--green); box-shadow: 0 0 6px var(--green); }
+.ch-dot.offline { background: var(--accent2); }
+.ch-dot.pending { background: var(--muted); animation: pulse 1s infinite; }
+@keyframes pulse { 50% { opacity: 0.3; } }
+
+.ch-name { flex: 1; font-size: 0.85rem; font-weight: 600; }
+.ch-status {
+  font-family: var(--mono); font-size: 0.68rem;
+  padding: 0.2rem 0.5rem; border-radius: 4px;
+  font-weight: 500;
+}
+.ch-status.online  { background: rgba(74,222,128,0.1); color: var(--green); }
+.ch-status.offline { background: rgba(255,106,106,0.1); color: var(--accent2); }
+.ch-status.pending { background: var(--border); color: var(--text-dim); }
+.ch-time { font-family: var(--mono); font-size: 0.68rem; color: var(--text-dim); min-width: 38px; text-align: right; }
+
+/* empty state */
+.empty {
+  text-align: center; padding: 2.5rem 1rem;
+  color: var(--text-dim); font-family: var(--mono); font-size: 0.8rem;
+}
+.empty-icon { font-size: 2rem; margin-bottom: 0.75rem; opacity: 0.4; }
+
+/* ── Sub management ── */
+.sub-list { display: flex; flex-direction: column; gap: 0.5rem; }
+.sub-item {
+  display: flex; align-items: center; gap: 0.5rem;
+  animation: fadeSlide 0.2s ease;
+}
+.sub-item input {
+  flex: 1; padding: 0.6rem 0.75rem;
+  background: var(--bg); border: 1px solid var(--border);
+  color: var(--text); font-family: var(--mono); font-size: 0.75rem;
+  border-radius: 6px; outline: none;
+  transition: border-color 0.15s;
+}
+.sub-item input:focus { border-color: var(--accent); }
+.sub-item input.name-input { max-width: 160px; }
+.btn-del {
+  padding: 0.5rem 0.6rem;
+  background: transparent; border: 1px solid var(--border);
+  color: var(--text-dim); border-radius: 6px; cursor: pointer;
+  font-size: 0.8rem; line-height: 1;
+  transition: all 0.15s;
+}
+.btn-del:hover { border-color: var(--accent2); color: var(--accent2); }
+
+.sub-actions { display: flex; gap: 0.5rem; margin-top: 0.75rem; }
+.btn-sm {
+  padding: 0.55rem 1rem;
+  background: var(--border); color: var(--text); border: none;
+  border-radius: 6px; cursor: pointer;
+  font-family: var(--sans); font-size: 0.78rem; font-weight: 600;
+  transition: background 0.15s;
+}
+.btn-sm:hover { background: var(--muted); }
+.btn-sm.primary { background: rgba(124,106,255,0.15); color: var(--accent); border: 1px solid rgba(124,106,255,0.3); }
+.btn-sm.primary:hover { background: rgba(124,106,255,0.25); }
+
+/* ── Last gen info ── */
+.gen-info {
+  font-family: var(--mono); font-size: 0.7rem; color: var(--text-dim);
+  display: flex; align-items: center; gap: 0.5rem;
+}
+.gen-info .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+
+/* ── Toast ── */
+.toast {
+  position: fixed; bottom: 2rem; left: 50%; transform: translateX(-50%) translateY(10px);
+  background: var(--surface); border: 1px solid var(--border);
+  color: var(--text); font-family: var(--mono); font-size: 0.78rem;
+  padding: 0.6rem 1.2rem; border-radius: 8px;
+  opacity: 0; transition: all 0.25s; pointer-events: none; z-index: 100;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* responsive */
+@media (max-width: 540px) {
+  .stats { grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
+  .stat-value { font-size: 1.5rem; }
+  header { flex-direction: column; align-items: flex-start; gap: 0.75rem; }
+  .sub-item input.name-input { max-width: 100px; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Header -->
+  <header>
+    <div class="logo">
+      <div class="logo-icon">📡</div>
+      <h1>Stream<span>Sync</span></h1>
+    </div>
+    <div class="badge">M3U 订阅生成器</div>
+  </header>
+
+  <!-- Stats -->
+  <div class="stats">
+    <div class="stat-card">
+      <div class="stat-label">订阅源</div>
+      <div class="stat-value purple" id="stat-total">—</div>
+      <div class="stat-sub">个频道</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">在线</div>
+      <div class="stat-value green" id="stat-online">—</div>
+      <div class="stat-sub">上次生成</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">离线</div>
+      <div class="stat-value red" id="stat-offline">—</div>
+      <div class="stat-sub">上次生成</div>
+    </div>
+  </div>
+
+  <!-- Generate panel -->
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-title">生成订阅</div>
+      <div class="gen-info" id="gen-info" style="display:none">
+        <div class="dot"></div>
+        <span id="gen-time"></span>
+      </div>
+    </div>
+
+    <div class="progress-wrap" id="progress-wrap" style="display:none">
+      <div class="progress-meta">
+        <span id="progress-label">正在获取直播流…</span>
+        <span id="progress-pct">0%</span>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" id="progress-fill"></div>
+      </div>
+    </div>
+
+    <button class="btn-generate" id="btn-gen" onclick="startGenerate()">
+      <span id="btn-icon">⚡</span>
+      <span id="btn-text">生成订阅文件</span>
+    </button>
+
+    <div class="sub-url-row" id="url-row" style="display:none">
+      <input class="sub-url-input" id="sub-url" readonly>
+      <button class="btn-copy" id="btn-copy" onclick="copyUrl()">复制</button>
+    </div>
+  </div>
+
+  <!-- Channel log -->
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-title">频道状态</div>
+    </div>
+    <div class="channel-log" id="channel-log">
+      <div class="empty">
+        <div class="empty-icon">📋</div>
+        点击"生成订阅文件"开始
+      </div>
+    </div>
+  </div>
+
+  <!-- Subscription management -->
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-title">管理订阅源</div>
+    </div>
+    <div class="sub-list" id="sub-list"></div>
+    <div class="sub-actions">
+      <button class="btn-sm" onclick="addSub()">＋ 添加</button>
+      <button class="btn-sm primary" onclick="saveSubs()">保存</button>
+    </div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let subs = [];
+
+// ── init ──────────────────────────────────────────────────────────────────────
+async function init() {
+  const [subsData, state] = await Promise.all([
+    fetch('/api/subs').then(r => r.json()).catch(() => []),
+    fetch('/api/state').then(r => r.json()).catch(() => ({})),
+  ]);
+
+  subs = subsData;
+  renderSubList();
+
+  document.getElementById('stat-total').textContent = subs.length;
+
+  if (state && state.generated_at) {
+    document.getElementById('stat-online').textContent  = state.online  ?? '—';
+    document.getElementById('stat-offline').textContent = state.offline ?? '—';
+    document.getElementById('gen-time').textContent = '上次：' + state.generated_at.replace('T',' ');
+    document.getElementById('gen-info').style.display = 'flex';
+
+    // restore channel list from state
+    if (state.channels) {
+      renderChannelLog(state.channels);
+    }
+
+    showUrlRow();
+  }
+}
+
+// ── generate ──────────────────────────────────────────────────────────────────
+function startGenerate() {
+  const btn = document.getElementById('btn-gen');
+  btn.disabled = true;
+  document.getElementById('btn-icon').textContent = '⏳';
+  document.getElementById('btn-text').textContent = '生成中…';
+
+  const log = document.getElementById('channel-log');
+  log.innerHTML = '';
+
+  const pWrap = document.getElementById('progress-wrap');
+  pWrap.style.display = 'block';
+
+  const fill = document.getElementById('progress-fill');
+  const pct  = document.getElementById('progress-pct');
+  const lbl  = document.getElementById('progress-label');
+  fill.style.width = '0%';
+  fill.classList.remove('done');
+
+  const es = new EventSource('/api/generate');
+
+  es.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+
+    if (msg.type === 'start') {
+      lbl.textContent = `正在获取 ${msg.total} 个频道的直播流…`;
+    }
+
+    if (msg.type === 'progress') {
+      fill.style.width = msg.progress + '%';
+      pct.textContent  = msg.progress + '%';
+      lbl.textContent  = `${msg.done} / ${msg.total} 已完成`;
+      appendChannelItem(msg.channel);
+    }
+
+    if (msg.type === 'done') {
+      fill.style.width = '100%';
+      fill.classList.add('done');
+      pct.textContent  = '100%';
+      lbl.textContent  = `完成 · ${msg.online} 在线 / ${msg.offline} 离线`;
+
+      document.getElementById('stat-online').textContent  = msg.online;
+      document.getElementById('stat-offline').textContent = msg.offline;
+      document.getElementById('gen-time').textContent = '上次：' + msg.generated_at.replace('T',' ');
+      document.getElementById('gen-info').style.display = 'flex';
+
+      btn.disabled = false;
+      document.getElementById('btn-icon').textContent = '✅';
+      document.getElementById('btn-text').textContent = '重新生成';
+
+      showUrlRow();
+      showToast(`生成完成 · ${msg.online} 个在线频道`);
+      es.close();
+    }
+
+    if (msg.type === 'error') {
+      showToast('错误：' + msg.msg);
+      btn.disabled = false;
+      document.getElementById('btn-icon').textContent = '⚡';
+      document.getElementById('btn-text').textContent = '生成订阅文件';
+      es.close();
+    }
+  };
+
+  es.onerror = () => {
+    es.close();
+    btn.disabled = false;
+    document.getElementById('btn-icon').textContent = '⚡';
+    document.getElementById('btn-text').textContent = '生成订阅文件';
+    showToast('连接中断，请重试');
+  };
+}
+
+// ── channel log ───────────────────────────────────────────────────────────────
+function appendChannelItem(ch) {
+  const log = document.getElementById('channel-log');
+  const item = document.createElement('div');
+  item.className = 'ch-item';
+  item.id = 'ch-' + ch.id;
+  item.innerHTML = `
+    <div class="ch-dot ${ch.status}"></div>
+    <div class="ch-name">${ch.name}</div>
+    <div class="ch-status ${ch.status}">${ch.status === 'online' ? '在线' : '离线'}</div>
+    <div class="ch-time">${ch.elapsed}s</div>
+  `;
+  log.appendChild(item);
+  log.scrollTop = log.scrollHeight;
+}
+
+function renderChannelLog(channels) {
+  const log = document.getElementById('channel-log');
+  log.innerHTML = '';
+  channels.forEach(ch => appendChannelItem({
+    id: ch.id, name: ch.name, status: ch.status, elapsed: ch.elapsed
+  }));
+}
+
+// ── subscription url ──────────────────────────────────────────────────────────
+function showUrlRow() {
+  const row = document.getElementById('url-row');
+  row.style.display = 'flex';
+  document.getElementById('sub-url').value = location.origin + '/output/playlist.m3u';
+}
+
+function copyUrl() {
+  const url = document.getElementById('sub-url').value;
+  navigator.clipboard.writeText(url).then(() => {
+    const btn = document.getElementById('btn-copy');
+    btn.textContent = '已复制 ✓';
+    btn.classList.add('copied');
+    setTimeout(() => { btn.textContent = '复制'; btn.classList.remove('copied'); }, 1800);
+  });
+}
+
+// ── sub management ────────────────────────────────────────────────────────────
+function renderSubList() {
+  const list = document.getElementById('sub-list');
+  list.innerHTML = '';
+  subs.forEach((s, i) => {
+    const row = document.createElement('div');
+    row.className = 'sub-item';
+    row.innerHTML = `
+      <input class="name-input" placeholder="频道名" value="${esc(s.name)}" oninput="subs[${i}].name=this.value">
+      <input placeholder="直播间地址" value="${esc(s.url)}" oninput="subs[${i}].url=this.value">
+      <button class="btn-del" onclick="delSub(${i})">✕</button>
+    `;
+    list.appendChild(row);
+  });
+}
+
+function addSub() {
+  subs.push({ id: 'ch' + Date.now(), name: '', url: '', group: '直播' });
+  renderSubList();
+  document.getElementById('stat-total').textContent = subs.length;
+  // focus last name input
+  const inputs = document.querySelectorAll('.sub-item .name-input');
+  inputs[inputs.length - 1]?.focus();
+}
+
+function delSub(i) {
+  subs.splice(i, 1);
+  renderSubList();
+  document.getElementById('stat-total').textContent = subs.length;
+}
+
+async function saveSubs() {
+  const res = await fetch('/api/subs', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(subs),
+  });
+  if (res.ok) {
+    showToast('订阅源已保存');
+    document.getElementById('stat-total').textContent = subs.length;
+  }
+}
+
+// ── utils ─────────────────────────────────────────────────────────────────────
+function esc(s) { return (s||'').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
+
+let toastTimer;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+init();
+</script>
+</body>
+</html>
