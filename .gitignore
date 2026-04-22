@@ -4,8 +4,7 @@ __pycache__/
 .venv/
 
 # 运行时生成
-output/
-sub.json
+data/
 
 # 系统
 .DS_Store

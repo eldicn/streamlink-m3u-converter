@@ -1,0 +1,9 @@
+services:
+  streamlink-m3u-converter:
+    build: .
+    container_name: streamlink-m3u-converter
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped

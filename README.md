@@ -1,62 +1,59 @@
-# StreamSync · M3U 订阅生成器
+<p align="center">
+ <h2 align="center"><em><strong>Streamlink M3U Converter</strong></em></h2>
+ <p align="center"><strong>将 streamlink 解析出的地址转换为 M3U 播放列表</strong></p>
+</p>
 
-## 安装
+---
+
+## Docker 部署
 
 ```bash
-pip install -r requirements.txt
+docker compose -p streamlink-m3u-converter up -d --build
 ```
 
-## 运行
+## 配置（可选）
 
+首次启动后编辑 `streamlink.conf`：
+
+修改后重启服务生效：
+ 
 ```bash
-uvicorn main:app --host 0.0.0.0 --port 8000
+docker compose -p streamlink-m3u-converter restart
 ```
 
-浏览器访问 `http://localhost:8000`
+## 订阅地址
 
-## Docker
-
-```dockerfile
-FROM python:3.12-slim
-WORKDIR /app
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-COPY . .
-EXPOSE 8000
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+生成完成后，M3U 订阅地址为：
+ 
 ```
+http://<your-ip>:8000/output/playlist.m3u
+```
+
+---
 
 ## 目录结构
 
 ```
 .
-├── main.py          # FastAPI 后端
-├── index.html       # 前端页面
-├── sub.json         # 订阅源配置（自动创建）
+├── main.py
+├── index.html
+├── Dockerfile
+├── docker-compose.yml
 ├── requirements.txt
-└── output/
-    ├── playlist.m3u # 生成的订阅文件
-    └── state.json   # 上次生成状态
+└── data/                   # 运行时数据
+    ├── sub.json            # 订阅源（自动创建）
+    ├── streamlink.conf     # streamlink 配置（自动创建）
+    ├── server.log          # 运行日志
+    └── output/
+        ├── playlist.m3u    # 生成的订阅文件
+        └── state.json      # 上次生成状态
 ```
 
-## 订阅地址
+## 本地开发
 
-生成后，客户端订阅地址为：
-
-```
-http://<your-ip>:8000/output/playlist.m3u
-```
-
-## sub.json 格式
-
-```json
-[
-  {
-    "id": "ch1",
-    "name": "频道名称",
-    "url": "https://www.youtube.com/watch?v=xxxxx",
-    "logo": "https://example.com/logo.png",
-    "group": "直播分组"
-  }
-]
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 ```
